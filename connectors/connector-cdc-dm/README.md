@@ -1,48 +1,43 @@
-# TideKit · 潮汐
+# SeaTunnel 达梦 CDC 连接器
 
-TideKit 是一个基于 Apache SeaTunnel 的轻量级数据中台项目。当前提供 **达梦数据库（DM）CDC 源连接器**，可以先读取存量数据，再通过 LogMiner 从归档日志中持续采集已提交的变更。
+为 Apache SeaTunnel Zeta 提供达梦数据库（DM）变更数据捕获（CDC）能力。使用 `DM-CDC` 源可以先读取已有数据，再通过 LogMiner 从归档日志中采集已提交的变更。
 
-[生产源码](connectors/connector-cdc-dm/src/main/java/org/apache/seatunnel/connectors/cdc/dm/) · [单元测试](connectors/connector-cdc-dm/src/test/java/org/apache/seatunnel/connectors/cdc/dm/) · [构建与测试](#构建与测试) · [部署连接器](#部署连接器) · [运行示例](#运行示例) · [常见问题](#常见问题)
+[连接器目录](../../README.md#连接器目录) · [连接器源码](src/main/java/org/apache/seatunnel/connectors/cdc/dm/) · [单元测试](src/test/java/org/apache/seatunnel/connectors/cdc/dm/) · [构建与测试](#构建与测试) · [部署连接器](#部署连接器) · [运行示例](#运行示例) · [常见问题](#常见问题)
 
-## 开发进度
+## 采集方式
 
-| 模块 | 进度 | 功能 |
-| --- | --- | --- |
-| [DM CDC](connectors/connector-cdc-dm/) | 已有源码和单元测试 | 全量快照、增量采集、事务缓冲与检查点恢复 |
-| DolphinScheduler 集成 | 规划中 | 提交 SeaTunnel 作业并跟踪运行状态 |
-| 吞吐率监控 | 规划中 | 按读取、写入和提交阶段统计每秒行数与字节数 |
-
-`main` 是稳定分支，`develop` 是日常开发分支。当前连接器位于 `develop`，尚未合并到 `main`。
+| 需求 | 配置 |
+| --- | --- |
+| 首次同步整张表，随后持续接收变更 | 使用默认的 `INITIAL` 模式 |
+| 只接收启动后的增量 | 使用 `LATEST` 模式 |
+| 从已有位点或指定时间开始采集 | 选择 `SCN` 或 `TIMESTAMP`，并提供对应参数 |
 
 ## 目录结构
 
 ```text
-connectors/
-└── connector-cdc-dm/
-    ├── pom.xml
-    ├── deploy/
-    │   └── plugin-mapping-dm-cdc.properties
-    └── src/
-        ├── main/
-        │   ├── java/          # 连接器实现
-        │   └── resources/     # SeaTunnel 工厂的 SPI 注册文件
-        └── test/
-            └── java/          # 单元测试
+connector-cdc-dm/
+├── pom.xml
+├── deploy/
+│   └── plugin-mapping-dm-cdc.properties
+└── src/
+    ├── main/
+    │   ├── java/          # 连接器实现
+    │   └── resources/     # SeaTunnel 工厂的 SPI 注册文件
+    └── test/
+        └── java/          # 单元测试
 ```
-
-连接器模块目录与 Maven 的 `artifactId` 同名，采用小写字母、数字和连字符。版本号在 `pom.xml` 中维护。生产代码和测试代码遵循 [Maven 标准目录布局](https://maven.apache.org/guides/introduction/introduction-to-the-standard-directory-layout.html)，测试类不会打入连接器 JAR。
 
 ## 构建与测试
 
-使用 JDK 11 和 Maven 3.9。连接器是独立的 Maven 模块，目标引擎为 SeaTunnel Zeta 3.1.0。普通单元测试无需连接达梦实例。
+使用 JDK 11 和 Maven 3.9。在连接器模块目录执行 Maven 构建。目标引擎为 SeaTunnel Zeta 3.1.0。普通单元测试无需连接达梦实例。
 
 ```bash
-git clone --branch develop https://github.com/HashHou/tidekit.git
-cd tidekit/connectors/connector-cdc-dm
+git clone --branch develop https://github.com/HashHou/seatunnel-connectors.git
+cd seatunnel-connectors/connectors/connector-cdc-dm
 mvn -B -ntp verify
 ```
 
-构建成功后，连接器位于 `target/connector-cdc-dm-3.1.0-SNAPSHOT.jar`。依赖版本见 [pom.xml](connectors/connector-cdc-dm/pom.xml)。
+构建成功后，连接器位于 `target/connector-cdc-dm-3.1.0-SNAPSHOT.jar`。依赖版本见 [pom.xml](pom.xml)。
 
 ## 部署连接器
 
@@ -57,7 +52,7 @@ mvn -B -ntp verify
 
 ### 注册 DM-CDC 插件
 
-[deploy/plugin-mapping-dm-cdc.properties](connectors/connector-cdc-dm/deploy/plugin-mapping-dm-cdc.properties) 只包含一条插件映射。SeaTunnel 用它将作业里的 `DM-CDC` 关联到 `connector-cdc-dm` 连接器。**不要用这个片段覆盖引擎的完整映射文件。**
+[deploy/plugin-mapping-dm-cdc.properties](deploy/plugin-mapping-dm-cdc.properties) 只包含一条插件映射。SeaTunnel 用它将作业里的 `DM-CDC` 关联到 `connector-cdc-dm` 连接器。**不要用这个片段覆盖引擎的完整映射文件。**
 
 1. 打开实际运行节点的 `$SEATUNNEL_HOME/connectors/plugin-mapping.properties`，查找 `seatunnel.source.DM-CDC`。
 2. 如果没有这个键，将下方配置单独追加到文件末尾。如果已有相同映射，跳过此步。如果值不同，确认当前连接器版本后修改原条目，同一个键只保留一条有效配置。
@@ -145,4 +140,4 @@ cd "$SEATUNNEL_HOME"
 | 严格快照启动失败 | 检查 `V$TRX` 查询权限，以及归档日志能否覆盖最早的活动事务。 |
 | 日志查询列数超限 | 将 `table-names` 中的表拆到多个作业。默认查询列数上限为 1000。 |
 
-更多选项见 [DmCdcSourceOptions.java](connectors/connector-cdc-dm/src/main/java/org/apache/seatunnel/connectors/cdc/dm/config/DmCdcSourceOptions.java)。引擎安装和启动方式可查阅 SeaTunnel 官方的[部署指南](https://seatunnel.apache.org/docs/getting-started/locally/deployment/)和[本地快速入门](https://seatunnel.apache.org/docs/getting-started/locally/quick-start-seatunnel-engine/)。
+更多选项见 [DmCdcSourceOptions.java](src/main/java/org/apache/seatunnel/connectors/cdc/dm/config/DmCdcSourceOptions.java)。引擎安装和启动方式可查阅 SeaTunnel 官方的[部署指南](https://seatunnel.apache.org/docs/getting-started/locally/deployment/)和[本地快速入门](https://seatunnel.apache.org/docs/getting-started/locally/quick-start-seatunnel-engine/)。
